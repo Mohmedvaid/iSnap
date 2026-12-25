@@ -19,7 +19,9 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
       - name: Validate local installer
-        run: bash -n scripts/install-local.sh
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          ./scripts/build-app.sh .build/local/iSnap.app
 
       - name: Preview regression checks
         run: |

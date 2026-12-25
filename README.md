@@ -33,7 +33,20 @@ Open the camera menu and choose **Settings…** (or press **Command-,**). Click 
 1. Open `iSnap.xcodeproj` in Xcode 15 or newer.
 2. Select the **iSnap** scheme and **My Mac** destination.
 3. Press **Command-R**.
-4. Approve Screen Recording access if macOS asks. If the first capture is blank, quit and reopen iSnap after granting permission.
+4. Allow Screen Recording as described below.
+
+Xcode builds are signed differently from the installed app but share its bundle ID, so
+macOS may ask for Screen Recording again when you switch between them.
+
+### Screen Recording permission
+
+macOS requires this permission before iSnap can take screenshots. If it is missing, iSnap
+asks at launch and shows a setup window:
+
+1. Choose **Open Settings** and turn on **iSnap** under Screen Recording.
+2. Choose **Quit & Reopen**. The permission only takes effect after iSnap restarts.
+
+The same window appears if you try to capture without the permission.
 
 iSnap is a menu-bar utility, so it intentionally does not appear in the Dock.
 
@@ -91,20 +104,36 @@ cancelled strokes, clipboard shortcuts, and minimum/large preview layouts. It al
 uploads preview snapshots. Hands-on multi-display capture, permission prompts, and
 interactive save/text sheets still need testing on a Mac.
 
-## Update the local app
+## Install or update the local app
 
-After cloning the repository once, update and reinstall the everyday Applications
-copy with one command from the repository root:
+Full Xcode is not needed, only Apple's Command Line Tools (`xcode-select --install`).
+After cloning the repository once, install or update the Applications copy with one
+command from the repository root:
 
 ```bash
 ./scripts/install-local.sh
 ```
 
-The installer checks that full Xcode is selected and that tracked work is clean,
-switches to `main`, pulls with `--ff-only`, and builds the Release app. Only after a
-successful build does it quit running iSnap copies, safely replace
-`/Applications/iSnap.app`, and relaunch it. Untracked local and Xcode files are left
-alone. If a build or signature check fails, the currently installed app is untouched.
+The installer checks that tracked work is clean, switches to `main`, pulls with
+`--ff-only`, and builds the Release app. Only after a successful build does it quit
+running iSnap copies, replace `/Applications/iSnap.app`, and relaunch it. If the build
+or signature check fails, the currently installed app is untouched.
 
-When testing a feature branch, continue using Command-R in Xcode. Use the installer
-after the feature has been merged and you want to update the Applications copy.
+To install the current checkout as it is, including uncommitted changes and without
+switching branches or pulling, use:
+
+```bash
+./scripts/install-local.sh --current
+```
+
+### Signing
+
+macOS ties the Screen Recording permission to the app's signature. The first install
+creates a self-signed **iSnap Local Signing** certificate in your login keychain and
+reuses it for every update, so the permission carries over. macOS may ask for your
+password to use the key; choose **Always Allow**. The certificate is only for this Mac
+and is not added to the trusted certificates. If you delete it, the next install makes
+a new one and you will need to allow Screen Recording again.
+
+When testing a feature branch, use Command-R in Xcode or `--current`. Run the
+installer without options once the feature is merged.

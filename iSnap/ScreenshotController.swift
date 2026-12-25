@@ -3,10 +3,17 @@ import AppKit
 final class ScreenshotController {
     private var previewWindowController: PreviewWindowController?
     private var isCapturing = false
+    var onPermissionNeeded: (() -> Void)?
 
     func capture(_ mode: CaptureMode, delay: TimeInterval = 0) {
         guard !isCapturing else {
             NSSound.beep()
+            return
+        }
+
+        // Without permission macOS can return an image with the windows missing.
+        guard ScreenRecordingPermission.isGranted else {
+            onPermissionNeeded?()
             return
         }
 
@@ -32,6 +39,7 @@ final class ScreenshotController {
 
                 DispatchQueue.main.async {
                     self?.captureDidFinish(
+                        mode: mode,
                         process: process,
                         previousPasteboardChangeCount: previousChangeCount
                     )
@@ -40,13 +48,14 @@ final class ScreenshotController {
                 DispatchQueue.main.async {
                     self?.isCapturing = false
                     self?.restorePreview()
-                    self?.showCaptureError(error)
+                    self?.showCaptureError(error.localizedDescription)
                 }
             }
         }
     }
 
     private func captureDidFinish(
+        mode: CaptureMode,
         process: Process,
         previousPasteboardChangeCount: Int
     ) {
@@ -60,6 +69,10 @@ final class ScreenshotController {
                   options: nil
               )?.first as? NSImage else {
             restorePreview()
+            // An area capture ends this way when the user presses Escape.
+            if mode == .fullScreen {
+                showCaptureError("macOS didn't return an image. Check that iSnap is turned on under Screen Recording in System Settings, then try again.")
+            }
             return
         }
 
@@ -84,11 +97,11 @@ final class ScreenshotController {
         preview.window?.makeKeyAndOrderFront(nil)
     }
 
-    private func showCaptureError(_ error: Error) {
+    private func showCaptureError(_ message: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "iSnap couldn't take the screenshot"
-        alert.informativeText = error.localizedDescription
+        alert.informativeText = message
         alert.addButton(withTitle: "OK")
         alert.runModal()
     }
