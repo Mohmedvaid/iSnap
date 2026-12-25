@@ -4,35 +4,36 @@ set -euo pipefail
 
 app_name="iSnap"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-project_path="$repo_root/iSnap.xcodeproj"
-build_root="$repo_root/.build"
-built_app="$build_root/Build/Products/Release/iSnap.app"
+built_app="$repo_root/.build/local/iSnap.app"
 installed_app="/Applications/iSnap.app"
+bundle_id="com.mohmedvaid.iSnap"
+use_current_checkout=false
 
 fail() {
     printf '\n%s\n' "iSnap install stopped: $1" >&2
     exit 1
 }
 
+if [[ "${1:-}" == "--current" && $# -eq 1 ]]; then
+    use_current_checkout=true
+elif [[ $# -gt 0 ]]; then
+    fail "unknown option. Use --current to install this checkout without updating main."
+fi
+
 if [[ "$(uname -s)" != "Darwin" ]]; then
     fail "this installer must run on macOS."
 fi
 
-command -v git >/dev/null 2>&1 || fail "Git is not installed."
-[[ -d "$project_path" ]] || fail "iSnap.xcodeproj was not found at $project_path."
+xcrun --find swiftc >/dev/null 2>&1 || fail "Apple's Command Line Tools are not installed. Run: xcode-select --install"
 
 cd "$repo_root"
 
-if ! git diff --quiet || ! git diff --cached --quiet; then
-    fail "you have tracked changes. Commit or stash them before installing."
-fi
+if [[ "$use_current_checkout" == false && "${ISNAP_INSTALL_UPDATE_COMPLETE:-false}" != "true" ]]; then
+    command -v git >/dev/null 2>&1 || fail "Git is not installed."
+    if ! git diff --quiet || ! git diff --cached --quiet; then
+        fail "you have tracked changes. Commit or stash them, or use --current to install them."
+    fi
 
-developer_dir="$(xcode-select -p 2>/dev/null || true)"
-if [[ -z "$developer_dir" || "$developer_dir" == *CommandLineTools* || ! -x "$developer_dir/usr/bin/xcodebuild" ]]; then
-    fail "Terminal is not using full Xcode. Run: sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer"
-fi
-
-if [[ "${ISNAP_INSTALL_UPDATE_COMPLETE:-false}" != "true" ]]; then
     printf '%s\n' "Updating main..."
     git fetch origin --prune
     if [[ "$(git branch --show-current)" != "main" ]]; then
@@ -45,16 +46,10 @@ if [[ "${ISNAP_INSTALL_UPDATE_COMPLETE:-false}" != "true" ]]; then
     exec "$repo_root/scripts/install-local.sh"
 fi
 
-printf '\n%s\n' "Building the Release app with $(xcodebuild -version | head -1)..."
-xcodebuild \
-    -project "$project_path" \
-    -scheme "$app_name" \
-    -configuration Release \
-    -derivedDataPath "$build_root" \
-    clean build
+signing_identity="$("$repo_root/scripts/signing-identity.sh")" || fail "the signing certificate is not available."
 
-[[ -x "$built_app/Contents/MacOS/iSnap" ]] || fail "the Release build completed without producing iSnap.app."
-codesign --verify --deep --strict "$built_app" || fail "the Release app failed code-signature verification."
+printf '\n%s\n' "Building and signing iSnap. The first build takes a minute or two. If macOS asks to use the signing key, enter your Mac password and choose Always Allow."
+"$repo_root/scripts/build-app.sh" "$built_app" "$signing_identity" || fail "the app could not be built and signed."
 
 staging_dir="$(mktemp -d "${TMPDIR:-/tmp}/isnap-install.XXXXXX")"
 staged_app="$staging_dir/iSnap.app"
@@ -82,6 +77,13 @@ if pgrep -x "$app_name" >/dev/null 2>&1; then
     fail "iSnap did not quit. Quit it from the menu bar or Xcode, then run this installer again."
 fi
 
+# A permission granted to a build with a different signature looks on in Settings but
+# does not work, so clear it. Builds signed with the same certificate keep theirs.
+keeps_permission=false
+if codesign --verify -R="identifier \"$bundle_id\" and certificate leaf = H\"$signing_identity\"" "$installed_app" 2>/dev/null; then
+    keeps_permission=true
+fi
+
 had_previous=false
 if [[ -e "$installed_app" ]]; then
     mv "$installed_app" "$previous_app" || fail "the existing app could not be moved. Check your Applications permissions."
@@ -97,12 +99,20 @@ fi
 
 rm -rf "$previous_app"
 
+if [[ "$keeps_permission" == false ]]; then
+    # This fails harmlessly when macOS has no record of iSnap yet.
+    tccutil reset ScreenCapture "$bundle_id" >/dev/null 2>&1 || true
+fi
+
 printf '\n%s\n' "Launching /Applications/iSnap.app..."
 open "$installed_app"
 
 for _ in {1..30}; do
     if pgrep -x "$app_name" >/dev/null 2>&1; then
-        printf '\n%s\n' "Done — iSnap is updated, installed, and running."
+        printf '\n%s\n' "Done — iSnap is installed and running."
+        if [[ "$keeps_permission" == false ]]; then
+            printf '%s\n' "Turn on iSnap under Screen Recording when asked, then choose Quit & Reopen."
+        fi
         exit 0
     fi
     sleep 0.1

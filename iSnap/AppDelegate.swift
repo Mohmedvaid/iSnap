@@ -6,12 +6,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var hotKeyManager: HotKeyManager?
     private var settingsWindowController: SettingsWindowController?
+    private var permissionWindowController: PermissionWindowController?
     private var actionMenuItems: [ShortcutAction: NSMenuItem] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         configureStatusItem()
         registerGlobalShortcuts()
+
+        screenshotController.onPermissionNeeded = { [weak self] in
+            self?.showPermissionWindow()
+        }
+        if !ScreenRecordingPermission.isGranted {
+            // Ask at launch rather than partway through the first screenshot.
+            showPermissionWindow()
+            ScreenRecordingPermission.request()
+        }
+    }
+
+    private func showPermissionWindow() {
+        if permissionWindowController == nil {
+            permissionWindowController = PermissionWindowController()
+        }
+        permissionWindowController?.showWindow(nil)
     }
 
     private func configureStatusItem() {
@@ -128,10 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openScreenRecordingSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else {
-            return
-        }
-        NSWorkspace.shared.open(url)
+        ScreenRecordingPermission.openSettings()
     }
 
     @objc private func quit() {
