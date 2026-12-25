@@ -24,6 +24,12 @@ fi
 rm -rf "$output_app"
 mkdir -p "$output_app/Contents/MacOS"
 
+# Build for the actual chip. In a Terminal running under Rosetta, uname reports Intel.
+architecture="$(uname -m)"
+if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" == "1" ]]; then
+    architecture="arm64"
+fi
+
 compiler_options=()
 
 # Updating the Command Line Tools can leave behind an old module.modulemap that defines
@@ -49,7 +55,7 @@ xcrun swiftc \
     -module-cache-path "$repo_root/.build/module-cache" \
     -swift-version 5 -O -j "$(sysctl -n hw.ncpu)" \
     -module-name iSnap ${compiler_options[@]+"${compiler_options[@]}"} \
-    -target "$(uname -m)-apple-macosx$minimum_macos" \
+    -target "$architecture-apple-macosx$minimum_macos" \
     "$repo_root"/iSnap/*.swift \
     -o "$output_app/Contents/MacOS/iSnap"
 
