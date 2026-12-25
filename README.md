@@ -98,13 +98,17 @@ until you explicitly Copy the edited result. There is no automatic saving or his
 
 ### Validation
 
-CI builds the app and runs native AppKit regression checks for Retina pixel dimensions,
+CI builds and installs the app twice, to check that an update keeps its signature, and runs native AppKit regression checks for Retina pixel dimensions,
 opaque redaction, export invariance after zoom/resize, drawing tools, undo/redo/Clear,
 cancelled strokes, clipboard shortcuts, and minimum/large preview layouts. It also
 uploads preview snapshots. Hands-on multi-display capture, permission prompts, and
 interactive save/text sheets still need testing on a Mac.
 
 ## Install or update the local app
+
+Works on Apple silicon and Intel Macs with macOS 13 or newer; CI installs it on macOS 15
+and 26 on both. Each Mac builds and signs its own copy, so run the installer and allow
+Screen Recording once on each one.
 
 Full Xcode is not needed, only Apple's Command Line Tools (`xcode-select --install`).
 After cloning the repository once, install or update the Applications copy with one

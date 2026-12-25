@@ -99,6 +99,13 @@ fi
 
 rm -rf "$previous_app"
 
+# Build folders can hold other copies with the same bundle ID, including ones from older
+# installers. Unregister them so macOS only connects the permission to the installed app.
+lsregister="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+for build_copy in "$built_app" "$repo_root"/.build/Build/Products/{Debug,Release}/iSnap.app; do
+    "$lsregister" -u "$build_copy" >/dev/null 2>&1 || true
+done
+
 if [[ "$keeps_permission" == false ]]; then
     # This fails harmlessly when macOS has no record of iSnap yet.
     tccutil reset ScreenCapture "$bundle_id" >/dev/null 2>&1 || true

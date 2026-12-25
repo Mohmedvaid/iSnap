@@ -2,11 +2,17 @@ name: Build
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:
   macos-build:
-    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-15-intel, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Build iSnap
@@ -21,7 +27,32 @@ jobs:
       - name: Validate local installer
         run: |
           for script in scripts/*.sh; do bash -n "$script"; done
-          ./scripts/build-app.sh .build/local/iSnap.app
+
+          # Use a temporary keychain that lets codesign run without a password prompt.
+          export ISNAP_KEYCHAIN="$RUNNER_TEMP/isnap.keychain-db"
+          security create-keychain -p ci "$ISNAP_KEYCHAIN"
+          security set-keychain-settings "$ISNAP_KEYCHAIN"
+          security unlock-keychain -p ci "$ISNAP_KEYCHAIN"
+          security list-keychains -d user -s "$ISNAP_KEYCHAIN" "$(security login-keychain | tr -d ' "')"
+          ./scripts/signing-identity.sh
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$ISNAP_KEYCHAIN" >/dev/null
+
+          reminder="Turn on iSnap under Screen Recording"
+          ./scripts/install-local.sh --current | tee first.log
+          grep -q "$reminder" first.log
+          requirement="$(codesign -d -r- /Applications/iSnap.app 2>/dev/null)"
+
+          # A second install must be recognized as the same app, so the permission is kept.
+          ./scripts/install-local.sh --current | tee second.log
+          if grep -q "$reminder" second.log; then
+            echo "The update would have reset the permission." >&2
+            exit 1
+          fi
+          [[ "$(codesign -d -r- /Applications/iSnap.app 2>/dev/null)" == "$requirement" ]]
+          [[ "$(lipo -archs /Applications/iSnap.app/Contents/MacOS/iSnap)" == "$(uname -m)" ]]
+          sleep 3
+          pgrep -x iSnap
+          pkill -x iSnap
 
       - name: Preview regression checks
         run: |
@@ -35,6 +66,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: preview-snapshots
+          name: preview-snapshots-${{ matrix.os }}
           path: .build/preview-artifacts
           if-no-files-found: ignore
